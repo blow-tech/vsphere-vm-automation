@@ -11,6 +11,34 @@
           - vcenter_validate_certs | bool
         fail_msg: "Verify this exact address in authoritative IPAM/DHCP and configure trusted vCenter certificates. Ping silence is not availability evidence."
 
+    - name: Look up the exact VM in its target folder
+      community.vmware.vmware_vm_info:
+        hostname: "{{ vcenter_server }}"
+        username: "{{ vcenter_user }}"
+        password: "{{ vcenter_pass }}"
+        validate_certs: true
+        folder: "{{ vm_folder }}"
+      no_log: true
+      register: vm_lookup
+
+    - name: Select the exact inventory name and folder
+      ansible.builtin.set_fact:
+        matching_vms: >-
+          {{ vm_lookup.virtual_machines
+             | selectattr('folder', 'equalto', vm_folder)
+             | selectattr('guest_name', 'equalto', vm_name) | list }}
+
+    - name: Verify existing VM identity, state and address
+      ansible.builtin.assert:
+        that:
+          - matching_vms | length <= 1
+          - >-
+            (matching_vms | length == 0 and vm_expected_uuid | default('') | length == 0) or
+            (matching_vms | length == 1 and vm_expected_uuid | default('') | length > 0 and
+             matching_vms[0].uuid | lower == vm_expected_uuid | lower and
+             matching_vms[0].ip_address == vm_ip and matching_vms[0].power_state == 'poweredOn')
+        fail_msg: "Verify the inventory UUID, folder, IP reservation and current VM state before proceeding."
+
     - name: Clone template and customize
       community.vmware.vmware_guest:
         hostname: "{{ vcenter_server }}"
@@ -40,9 +68,19 @@
         state: poweredon
         wait_for_ip_address: true
         wait_for_customization: true
+      when: matching_vms | length == 0
       register: vm_result
       no_log: true
 
+    - name: Verify the customized guest address
+      ansible.builtin.assert:
+        that:
+          - vm_result.instance.ipv4 == vm_ip
+          - vm_result.instance.hw_product_uuid | length > 0
+      when: matching_vms | length == 0
+
     - name: Show result
       ansible.builtin.debug:
-        msg: "{{ vm_name }} is up at {{ vm_result.instance.ipv4 }}"
+        msg: >-
+          {{ vm_name }} address {{ vm_ip }}, UUID
+          {{ (vm_result.instance.hw_product_uuid if matching_vms | length == 0 else matching_vms[0].uuid) }}
