@@ -4,7 +4,7 @@
 
 vcenter_server: vcenter.example.local
 vcenter_user: svc-ansible@vsphere.local
-vcenter_validate_certs: true      # set false only in a lab
+vcenter_validate_certs: true
 
 datacenter_name: Datacenter
 cluster_name: Cluster
@@ -25,4 +25,6 @@ vm_dns_servers:
   - 192.0.2.53
   - 198.51.100.53
 
-check_ip_free: true              # fail early if the target IP already answers ping
+ipam_reservation_confirmed: false  # Set after reserving vm_ip for this VM in IPAM.
+ipam_reserved_ip: ""
+vm_expected_uuid: ""  # Empty for a new VM. Pin the returned BIOS UUID for repeat runs.
